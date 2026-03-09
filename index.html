@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>JEE Study Tracker</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+body{
+font-family:Arial;
+background:#0f172a;
+color:white;
+padding:20px;
+}
+
+h1{
+text-align:center;
+}
+
+.dashboard{
+background:#1e293b;
+padding:20px;
+border-radius:10px;
+margin-bottom:20px;
+}
+
+.subject{
+background:#1e293b;
+padding:15px;
+margin:20px 0;
+border-radius:10px;
+}
+
+.chapter{
+margin-left:20px;
+margin-bottom:10px;
+}
+
+.progressBar{
+width:100%;
+height:18px;
+background:#334155;
+border-radius:10px;
+overflow:hidden;
+margin-top:5px;
+}
+
+.progressFill{
+height:100%;
+background:#22c55e;
+width:0%;
+}
+
+button{
+padding:10px;
+background:#3b82f6;
+border:none;
+border-radius:6px;
+color:white;
+cursor:pointer;
+}
+
+canvas{
+background:white;
+border-radius:10px;
+padding:10px;
+}
+
+</style>
+</head>
+
+<body>
+
+<h1>JEE Preparation Dashboard</h1>
+
+<div class="dashboard">
+
+<h3>Overall Progress</h3>
+
+<p id="overallPercent">0%</p>
+
+<div class="progressBar">
+<div id="overallBar" class="progressFill"></div>
+</div>
+
+<br>
+
+<h3>Study Streak 🔥</h3>
+<p id="streak">0 days</p>
+
+<br>
+
+<button onclick="suggestChapter()">AI Suggest Next Chapter</button>
+
+<p id="suggestion"></p>
+
+</div>
+
+<h2>Daily Study Hours</h2>
+
+<input type="number" id="hours" placeholder="Hours studied today">
+
+<button onclick="saveHours()">Save</button>
+
+<canvas id="studyChart"></canvas>
+
+<div id="subjects"></div>
+
+<script>
+
+let syllabus = {
+
+Physics: [
+
+/* CLASS 11 */
+
+"Units and Measurements",
+"Kinematics",
+"Motion in a Straight Line",
+"Motion in a Plane",
+"Laws of Motion",
+"Work Energy Power",
+"System of Particles and Center of Mass",
+"Rotational Motion",
+"Gravitation",
+"Mechanical Properties of Solids",
+"Mechanical Properties of Fluids",
+"Thermal Properties of Matter",
+"Thermodynamics",
+"Kinetic Theory",
+"Oscillations",
+"Waves",
+
+/* CLASS 12 */
+
+"Electric Charges and Field",
+"Electrostatic Potential and Capacitance",
+"Current Electricity",
+"Moving Charges and Magnetism",
+"Magnetism and Matter",
+"Electromagnetic Induction",
+"Alternating Current",
+"Electromagnetic Waves",
+"Ray Optics and Optical Instruments",
+"Wave Optics",
+"Dual Nature of Matter and Radiation",
+"Atoms",
+"Nuclei",
+"Semiconductors",
+"Communication Systems"
+
+],
+
+Chemistry: [
+
+/* CLASS 11 */
+
+"Some Basic Concepts of Chemistry",
+"Structure of Atom",
+"Classification of Elements and Periodicity",
+"Chemical Bonding and Molecular Structure",
+"States of Matter",
+"Thermodynamics",
+"Equilibrium",
+"Redox Reactions",
+"Hydrogen",
+"s Block Elements",
+"p Block Elements",
+"Organic Chemistry Basic Principles",
+"Hydrocarbons",
+"Environmental Chemistry",
+
+/* CLASS 12 */
+
+"Solid State",
+"Solutions",
+"Electrochemistry",
+"Chemical Kinetics",
+"Surface Chemistry",
+"General Principles of Metallurgy",
+"p Block Elements 2",
+"d and f Block Elements",
+"Coordination Compounds",
+"Haloalkanes and Haloarenes",
+"Alcohols Phenols and Ethers",
+"Aldehydes Ketones and Carboxylic Acids",
+"Amines",
+"Biomolecules",
+"Polymers",
+"Chemistry in Everyday Life"
+
+],
+
+Mathematics: [
+
+/* CLASS 11 */
+
+"Sets",
+"Relations and Functions",
+"Trigonometric Functions",
+"Principle of Mathematical Induction",
+"Complex Numbers",
+"Linear Inequalities",
+"Permutations and Combinations",
+"Binomial Theorem",
+"Sequences and Series",
+"Straight Lines",
+"Conic Sections",
+"Limits and Derivatives",
+"Statistics",
+"Probability",
+
+/* CLASS 12 */
+
+"Basics Mathematics",
+"Determinants",
+"Matrices",
+"Relations and Functions 2",
+"Inverse Trigonometric Functions",
+"Method of Differentiation",
+"Limits Continuity and Differentiability",
+"Indefinite Integration",
+"Application of Derivatives",
+"Definite Integration",
+"Application of Integrals",
+"Differential Equations",
+"Vectors",
+"3D Geometry",
+"Probability 2",
+"Linear Programming"
+
+]
+
+}
+let data=JSON.parse(localStorage.getItem("jeeTracker"))||{}
+
+let studyData=JSON.parse(localStorage.getItem("studyHours"))||[]
+
+let streakData=JSON.parse(localStorage.getItem("streak"))||[]
+
+function build(){
+
+let container=document.getElementById("subjects")
+
+for(let subject in syllabus){
+
+let subjectDiv=document.createElement("div")
+
+subjectDiv.className="subject"
+
+let title=document.createElement("h2")
+
+title.innerText=subject
+
+subjectDiv.appendChild(title)
+
+let percentText=document.createElement("p")
+
+percentText.id=subject+"Percent"
+
+percentText.innerText="0%"
+
+subjectDiv.appendChild(percentText)
+
+let bar=document.createElement("div")
+
+bar.className="progressBar"
+
+bar.innerHTML=`<div id="${subject}Bar" class="progressFill"></div>`
+
+subjectDiv.appendChild(bar)
+
+syllabus[subject].forEach(chapter=>{
+
+let key=subject+"-"+chapter
+
+let div=document.createElement("div")
+
+div.className="chapter"
+
+div.innerHTML=`
+<b>${chapter}</b><br>
+<label><input type="checkbox" data-task="lec"> Lecture</label>
+<label><input type="checkbox" data-task="dpp"> DPP</label>
+<label><input type="checkbox" data-task="hw"> Homework</label>
+<label><input type="checkbox" data-task="rev"> Revision</label>
+`
+
+let boxes=div.querySelectorAll("input")
+
+boxes.forEach(box=>{
+
+let task=box.dataset.task
+
+if(data[key] && data[key][task]) box.checked=true
+
+box.onchange=function(){
+
+if(!data[key]) data[key]={}
+
+data[key][task]=box.checked
+
+localStorage.setItem("jeeTracker",JSON.stringify(data))
+
+calculateProgress()
+
+}
+
+})
+
+subjectDiv.appendChild(div)
+
+})
+
+container.appendChild(subjectDiv)
+
+}
+
+}
+
+function calculateProgress(){
+
+let total=0
+let done=0
+
+for(let subject in syllabus){
+
+let subjectTotal=0
+let subjectDone=0
+
+syllabus[subject].forEach(chapter=>{
+
+let key=subject+"-"+chapter
+
+let tasks=["lec","dpp","hw","rev"]
+
+tasks.forEach(t=>{
+
+total++
+subjectTotal++
+
+if(data[key] && data[key][t]){
+
+done++
+subjectDone++
+
+}
+
+})
+
+})
+
+let subjectPercent=Math.round((subjectDone/subjectTotal)*100)
+
+document.getElementById(subject+"Percent").innerText=subjectPercent+"%"
+
+document.getElementById(subject+"Bar").style.width=subjectPercent+"%"
+
+}
+
+let percent=Math.round((done/total)*100)
+
+document.getElementById("overallPercent").innerText=percent+"%"
+
+document.getElementById("overallBar").style.width=percent+"%"
+
+}
+
+function suggestChapter(){
+
+for(let subject in syllabus){
+
+for(let chapter of syllabus[subject]){
+
+let key=subject+"-"+chapter
+
+if(!data[key] || !data[key].lec){
+
+document.getElementById("suggestion").innerText=
+"Study next: "+chapter+" ("+subject+")"
+
+return
+
+}
+
+}
+
+}
+
+document.getElementById("suggestion").innerText="All chapters done!"
+
+}
+
+function saveHours(){
+
+let h=document.getElementById("hours").value
+
+if(!h) return
+
+studyData.push(h)
+
+localStorage.setItem("studyHours",JSON.stringify(studyData))
+
+updateStreak()
+
+drawChart()
+
+}
+
+function drawChart(){
+
+let ctx=document.getElementById("studyChart")
+
+new Chart(ctx,{
+type:"line",
+data:{
+labels:studyData.map((_,i)=>"Day "+(i+1)),
+datasets:[{
+label:"Study Hours",
+data:studyData,
+fill:false
+}]
+}
+})
+
+}
+
+function updateStreak(){
+
+let today=new Date().toDateString()
+
+if(!streakData.includes(today)){
+
+streakData.push(today)
+
+localStorage.setItem("streak",JSON.stringify(streakData))
+
+}
+
+document.getElementById("streak").innerText=streakData.length+" days"
+
+}
+
+build()
+calculateProgress()
+drawChart()
+updateStreak()
+
+</script>
+
+</body>
+</html>
